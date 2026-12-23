@@ -1,11 +1,15 @@
 "use client";
 
 import React, { createContext, useContext, useState, useCallback, ReactNode } from "react";
-import { X, CheckCircle2, AlertCircle, Info, Loader2 } from "lucide-react";
+import X from "lucide-react/dist/esm/icons/x";
+import CheckCircle2 from "lucide-react/dist/esm/icons/check-circle-2";
+import AlertCircle from "lucide-react/dist/esm/icons/alert-circle";
+import Info from "lucide-react/dist/esm/icons/info";
+import Loader2 from "lucide-react/dist/esm/icons/loader-2";
 
 type ToastType = "success" | "error" | "info" | "loading";
 
-interface Toast {
+export interface Toast {
   id: string;
   message: string;
   type: ToastType;
@@ -58,7 +62,8 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   );
 }
 
-function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) {
+/** Exported only for a direct unit test of the live-region role/aria-live wiring. */
+export function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) {
   const icons = {
     success: <CheckCircle2 className="w-5 h-5 text-brand" />,
     error: <AlertCircle className="w-5 h-5 text-red-400" />,
@@ -73,12 +78,22 @@ function ToastItem({ toast, onRemove }: { toast: Toast; onRemove: () => void }) 
     loading: "bg-white/5 border-white/10 shadow-2xl",
   };
 
+  const isError = toast.type === "error";
+
   return (
-    <div className={`pointer-events-auto flex items-center gap-3 px-4 py-4 rounded-2xl border backdrop-blur-md animate-in slide-in-from-right-full duration-300 ${bgClasses[toast.type]}`}>
-      <div className="shrink-0">{icons[toast.type]}</div>
+    <div
+      role={isError ? "alert" : "status"}
+      aria-live={isError ? "assertive" : "polite"}
+      className={`pointer-events-auto flex items-center gap-3 px-4 py-4 rounded-2xl border backdrop-blur-md animate-in slide-in-from-right-full duration-300 ${bgClasses[toast.type]}`}
+    >
+      <div className="shrink-0" aria-hidden="true">{icons[toast.type]}</div>
       <p className="text-[14px] font-medium text-white flex-1 leading-tight">{toast.message}</p>
-      <button onClick={onRemove} className="shrink-0 p-1 text-white/40 hover:text-white transition-colors">
-        <X className="w-4 h-4" />
+      <button
+        onClick={onRemove}
+        aria-label="Dismiss notification"
+        className="shrink-0 p-1 text-white/40 hover:text-white transition-colors"
+      >
+        <X className="w-4 h-4" aria-hidden="true" />
       </button>
     </div>
   );

@@ -7,6 +7,12 @@ const withBundleAnalyzer = bundleAnalyzer({
 });
 
 const nextConfig: NextConfig = {
+  experimental: {
+    optimizePackageImports: [
+      "lucide-react",
+      "@tanstack/react-query-devtools",
+    ],
+  },
   eslint: {
     ignoreDuringBuilds: true,
   },
@@ -42,6 +48,11 @@ const nextConfig: NextConfig = {
         hostname: "*.googleusercontent.com",
       },
       {
+        // Dynamic QR codes for the Ready-to-Post modal
+        protocol: "https",
+        hostname: "api.qrserver.com",
+      },
+      {
         // Backend Render host
         protocol: "https",
         hostname: "clipcash-api.onrender.com",
@@ -55,6 +66,16 @@ const nextConfig: NextConfig = {
         hostname: "*.cloudflarestorage.com",
       },
     ],
+  },
+  async redirects() {
+    // Issue #1528 — `/verify-email` is the single canonical e-mail
+    // verification page. The legacy `/auth/verify-email` and
+    // `/auths/verify-email` paths permanently redirect to it; the query string
+    // (`email`, `otp`/`token`) is carried over automatically.
+    return [
+      { source: "/auth/verify-email", destination: "/verify-email", statusCode: 301 },
+      { source: "/auths/verify-email", destination: "/verify-email", statusCode: 301 },
+    ];
   },
   async rewrites() {
     const apiBase = (process.env.API_URL || 'https://clipcash-api.onrender.com').replace(/\/+$/, '');

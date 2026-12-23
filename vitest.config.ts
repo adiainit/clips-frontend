@@ -1,14 +1,21 @@
+import { resolve } from "path";
+import { fileURLToPath } from "url";
 import { defineConfig } from "vitest/config";
 
 /**
- * Vitest config. Tests target the framework-agnostic i18n module (pure
- * functions + the Intl API), so the Node environment is sufficient — no DOM
- * or React runtime is required.
+ * Default Vitest config for direct runs.
+ * Dedicated unit/integration config files are used by package scripts.
  */
 export default defineConfig({
+  resolve: {
+    alias: {
+      "@": resolve(fileURLToPath(new URL(".", import.meta.url))),
+      "server-only": resolve("node_modules/server-only/empty.js"),
+    },
+  },
   test: {
     environment: "node",
-    include: ["tests/**/*.test.ts"],
-    exclude: ["**/node_modules/**", "**/.next/**"],
+    include: ["**/*.unit.test.ts", "**/*.integration.test.ts", "tests/api/**/*.test.ts"],
+    exclude: ["**/node_modules/**", "**/.next/**", "clips-backend/**"],
   },
 });

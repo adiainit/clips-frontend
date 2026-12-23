@@ -12,9 +12,7 @@ Start with the
 You can also browse [open issues](https://github.com/ellaehi20-tech/clips-frontend/issues)
 and look for a clearly scoped bug or documentation improvement.
 
-Before starting, add a short comment that you would like to work on the issue.
-If nobody has claimed it, wait for a maintainer to confirm the approach if the
-change may affect public behavior or application architecture.
+Before starting, leave a brief comment expressing your interest in working on the issue. If it is unclaimed and the proposed change may affect public behavior or application architecture, wait for a maintainer to confirm your approach before proceeding.
 
 ### 2. Fork and clone the repository
 
@@ -149,3 +147,37 @@ progress.
   requires otherwise.
 - Never expose `API_URL` or backend credentials through `NEXT_PUBLIC_*`.
 - Update related documentation when behavior or setup changes.
+
+## Function declaration style in `lib/`
+
+Prefer named `function` declarations for every function defined at module
+scope in `lib/`, exported or not:
+
+```ts
+// ✅ Do
+export async function getClipById(id: string) {
+  const response = await apiClient.get(`/clips/${id}`);
+  return response.data;
+}
+
+// ❌ Don't
+export const getClipById = async (id: string) => {
+  const response = await apiClient.get(`/clips/${id}`);
+  return response.data;
+};
+```
+
+Arrow functions are fine for nested helpers, closures and inline callbacks
+(for example event handlers inside a hook or `array.map(...)` callbacks).
+Function expressions assigned to variables (`const fn = function () {}`) are
+not allowed.
+
+ESLint enforces this for `lib/**` through `func-style` (`"declaration"`) and a
+`no-restricted-syntax` rule that rejects module-scope arrow functions.
+
+## Component barrel exports
+
+Sub-directories with ≥3 components must have an `index.ts` barrel. Barrels
+must export only direct component files in that directory and must not re-export
+nested subdirectories or create recursive barrel chains. Prefer named exports
+and keep server-only modules outside component barrels.

@@ -1,16 +1,20 @@
 import { NextRequest, NextResponse } from 'next/server';
-import { cookies } from 'next/headers';
 import { createHash } from 'crypto';
-import { logApiRequest, shouldLogBody } from '@/lib/apiLogger';
-import { rejectDisallowedOrigin } from '@/lib/cors';
+import { logApiRequest, shouldLogBody } from '@/lib/server/apiLogger';
+import { apiError } from '@/lib/server/apiResponse';
+import { REQUEST_ID_HEADER } from '@/lib/requestHeaders';
+import { buildForwardHeaders } from '@/lib/server/proxyUtils';
+import {
+  InvalidCursorError,
+  invalidCursorBody,
+  isPaginatedListPath,
+  normalizeListSearchParams,
+} from '@/app/api/pagination';
 
-// Disable Next.js body parsing — we stream the raw body directly to the backend.
-// Without this, Next.js buffers and size-limits request bodies (bad for uploads/SSE).
+
 export const dynamic = 'force-dynamic';
 
-// Issue #1394 — ETag support: compute a strong ETag for cacheable (JSON) GET
-// responses and honour the client's If-None-Match header, answering with
-// 304 Not Modified when the representation is unchanged.
+
 async function computeEtag(
   req: NextRequest,
   backendRes: Response,
@@ -21,9 +25,18 @@ async function computeEtag(
   if (method !== 'GET' && method !== 'HEAD') return undefined;
   if (backendRes.status !== 200) return undefined;
   const contentType = responseHeaders.get('content-type') || '';
-  // SSE streams and binary payloads are not cacheable here.
+  
   if (contentType.includes('text/event-stream')) return undefined;
   if (!contentType.includes('json') && !contentType.includes('text/')) return undefined;
+
+  // Prefer the backend's ETag and forward it as-is.
+  const backendEtag = responseHeaders.get('etag');
+  if (backendEtag) return backendEtag;
+
+  // Skip ETag computation for large (or unknown-size) responses.
+  const contentLength = backendRes.headers.get('content-length');
+  const size = contentLength === null ? NaN : Number(contentLength);
+  if (!Number.isFinite(size) || size < 0 || size > ETAG_MAX_BYTES) return undefined;
 
   const body = await backendRes.clone().text();
   const hash = createHash('sha256').update(`${targetUrl}:${body}`).digest('hex').slice(0, 32);
@@ -33,39 +46,35 @@ async function computeEtag(
 }
 
 async function handler(req: NextRequest) {
-  // Issue #1370 — reject credentialed requests from non-allowlisted origins.
-  const corsBlock = rejectDisallowedOrigin(req);
-  if (corsBlock) return corsBlock;
+  
+  const forwarded = await buildForwardHeaders(req);
+  const { requestId, originBlock, headers, cookieHeader } = forwarded;
+  if (originBlock) return originBlock;
 
   const startedAt = Date.now();
   const baseUrl = (process.env.API_URL || 'https://clipcash-api.onrender.com').replace(/\/+$/, '');
 
   const path = req.nextUrl.pathname.replace(/^\/api\/proxy/, '');
-  const search = req.nextUrl.search;
+  let search = req.nextUrl.search;
+
+  
+  if (req.method === 'GET' && isPaginatedListPath(path)) {
+    try {
+      const normalized = normalizeListSearchParams(req.nextUrl.searchParams).toString();
+      search = normalized ? `?${normalized}` : '';
+    } catch (err) {
+      if (err instanceof InvalidCursorError) {
+        return apiError(400, invalidCursorBody(err).message ?? "Invalid cursor.", {
+          code: "INVALID_CURSOR",
+          requestId,
+        });
+      }
+      throw err;
+    }
+  }
+
   const targetUrl = `${baseUrl}${path}${search}`;
   let bodyText: string | null = null;
-
-  const headers = new Headers(req.headers);
-  headers.delete('host');
-  // Tell the backend not to compress — Node's fetch auto-decompresses,
-  // so forwarding a compressed body causes ERR_CONTENT_DECODING_FAILED
-  headers.delete('accept-encoding');
-  // Remove content-length to let fetch/undici calculate it correctly
-  headers.delete('content-length');
-
-  // Explicitly forward all cookies from the browser to the backend
-  const cookieStore = await cookies();
-  const allCookies = cookieStore.getAll();
-  if (allCookies.length > 0) {
-    const cookieHeader = allCookies.map(c => `${c.name}=${c.value}`).join('; ');
-    headers.set('cookie', cookieHeader);
-  }
-
-  // Debug: log if cookies are present for auth-related paths
-  if (path.includes('/auths/') || path.includes('/events/') || path.includes('/platforms/')) {
-    const hasCookies = !!headers.get('cookie');
-    console.log(`[proxy] ${req.method} ${path} - forwarded cookies: ${hasCookies}`);
-  }
 
   let backendRes: Response;
   try {
@@ -126,17 +135,12 @@ async function handler(req: NextRequest) {
       durationMs: Date.now() - startedAt,
     });
 
-    return new NextResponse(
-      JSON.stringify({
-        statusCode: 503,
-        message: isWakeUp
-          ? 'Server is starting up — please wait a moment and try again.'
-          : 'Could not reach the server.',
-      }),
-      {
-        status: 503,
-        headers: { 'content-type': 'application/json' },
-      }
+    return apiError(
+      503,
+      isWakeUp
+        ? 'Server is starting up — please wait a moment and try again.'
+        : 'Could not reach the server.',
+      { code: isWakeUp ? 'BACKEND_STARTING' : 'BACKEND_UNREACHABLE', requestId, cause: err }
     );
   }
 
@@ -153,6 +157,7 @@ async function handler(req: NextRequest) {
   // Remove encoding headers — no longer valid after Node's auto-decompression
   responseHeaders.delete('content-encoding');
   responseHeaders.delete('content-length');
+  responseHeaders.set(REQUEST_ID_HEADER, requestId);
 
   // Fix Set-Cookie headers forwarded from the backend
   const setCookies = responseHeaders.getSetCookie();
@@ -195,7 +200,6 @@ async function handler(req: NextRequest) {
   // SSE streams: configure headers for real-time delivery
   const isSSE = responseHeaders.get('content-type')?.includes('text/event-stream');
   if (isSSE) {
-    console.log('[proxy] SSE stream detected — configuring for real-time delivery');
     responseHeaders.set('cache-control', 'no-cache');
     responseHeaders.set('x-accel-buffering', 'no');
     responseHeaders.set('connection', 'keep-alive');
@@ -215,6 +219,7 @@ async function handler(req: NextRequest) {
       headers: {
         etag,
         'cache-control': responseHeaders.get('cache-control') || 'no-cache',
+        [REQUEST_ID_HEADER]: requestId,
       },
     });
   }

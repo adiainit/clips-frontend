@@ -1,34 +1,50 @@
 import type { Metadata } from "next";
 import "./globals.css";
-import { AuthProvider } from "@/components/AuthProvider";
-import QueryProvider from "@/components/QueryProvider";
-import { WalletProvider } from "@/components/WalletProvider";
-import { ToastProvider } from "@/components/shared/ToastProvider";
-import { I18nProvider } from "@/components/I18nProvider";
-import KeyboardShortcutsHelp from "@/components/shared/KeyboardShortcutsHelp";
+import { Providers } from "@/components/providers/Providers";
+import ServiceWorkerRegistration from "@/components/ServiceWorkerRegistration";
+import { DEFAULT_LOCALE, getLocaleDir } from "@/lib/i18n";
+
+const SITE_TITLE = "enclips - AI Clipping";
+const SITE_DESCRIPTION = "Turn 1 long video into 100+ viral clips. Preview, pick, post & mint.";
+const OG_IMAGE_ALT = "enclips AI Clipping";
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://enclips.ai"),
   icons: {
-    icon: "/logo.jpeg",
-    shortcut: "/logo.jpeg",
-    apple: "/logo.jpeg",
+    icon: [{ url: "/favicon.ico", sizes: "16x16 32x32", type: "image/x-icon" }],
+    shortcut: "/favicon.ico",
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-  title: "enclips - AI Clipping",
-  description: "Turn 1 long video into 100+ viral clips. Preview, pick, post & mint.",
+  title: SITE_TITLE,
+  description: SITE_DESCRIPTION,
   keywords: ["enclips", "AI clipping", "viral videos", "video editing", "content creation", "SaaS", "video shorts"],
   authors: [{ name: "enclips Team" }],
   openGraph: {
-    title: "enclips - AI Clipping",
-    description: "Turn 1 long video into 100+ viral clips. Preview, pick, post & mint.",
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
     url: "https://enclips.ai",
     siteName: "enclips",
     images: [
       {
-        url: "/logo.jpeg",
+        url: "/og-image.png",
+        type: "image/png",
         width: 1200,
         height: 630,
-        alt: "enclips AI Clipping",
+        alt: OG_IMAGE_ALT,
+      },
+      {
+        url: "/og-image.webp",
+        type: "image/webp",
+        width: 1200,
+        height: 630,
+        alt: OG_IMAGE_ALT,
+      },
+      {
+        url: "/og-image.avif",
+        type: "image/avif",
+        width: 1200,
+        height: 630,
+        alt: OG_IMAGE_ALT,
       },
     ],
     locale: "en_US",
@@ -36,9 +52,9 @@ export const metadata: Metadata = {
   },
   twitter: {
     card: "summary_large_image",
-    title: "enclips - AI Clipping",
-    description: "Turn 1 long video into 100+ viral clips. Preview, pick, post & mint.",
-    images: ["/logo.jpeg"],
+    title: SITE_TITLE,
+    description: SITE_DESCRIPTION,
+    images: [{ url: "/og-image.png", alt: OG_IMAGE_ALT }],
   },
   robots: {
     index: true,
@@ -51,9 +67,13 @@ export default function RootLayout({
 }: Readonly<{
   children: React.ReactNode;
 }>) {
+  // The server renders the default locale; I18nProvider then syncs
+  // <html lang/dir> to the user's active locale on the client.
+  const locale = DEFAULT_LOCALE;
   return (
-    <html lang={arabicLocale.locale} dir={arabicLocale.direction} suppressHydrationWarning>
+    <html lang={locale} dir={getLocaleDir(locale)} suppressHydrationWarning>
       <body className="font-sans antialiased" suppressHydrationWarning>
+        <ServiceWorkerRegistration />
         <a
           href="#main-content"
           className="sr-only focus:not-sr-only focus:fixed focus:top-4 focus:left-4 focus:z-[100] focus:px-4 focus:py-2 focus:bg-[#B6FF4A] focus:text-[#020D08] focus:rounded-lg focus:font-bold"
@@ -61,19 +81,11 @@ export default function RootLayout({
           Skip to content
         </a>
         <div className="radial-bg" />
-        <QueryProvider>
-          <I18nProvider>
-            <WalletProvider>
-              <AuthProvider>
-                <ToastProvider>
-                  <div id="main-content" tabIndex={-1} className="outline-none">
-                    {children}
-                  </div>
-                </ToastProvider>
-              </AuthProvider>
-            </WalletProvider>
-          </I18nProvider>
-        </QueryProvider>
+        <Providers>
+          <div id="main-content" tabIndex={-1} className="outline-none">
+            {children}
+          </div>
+        </Providers>
       </body>
     </html>
   );

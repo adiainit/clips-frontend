@@ -52,6 +52,47 @@ For a complete guided setup and contribution workflow, see
 
 ---
 
+## Backend (`clips-backend/`)
+
+The NestJS API lives in [`clips-backend/`](clips-backend/) as a separate,
+self-contained package with its own `package.json`, `tsconfig.json`,
+lint and Jest setup. It is **not** part of the Next.js build: the root
+`tsconfig.json`, `eslint.config.mjs` and Vitest configs all exclude
+`clips-backend/`, so frontend tooling never compiles, lints or tests
+backend code.
+
+To run the API locally:
+
+```bash
+cd clips-backend
+npm install
+docker compose up -d       # Postgres + Redis
+npx prisma migrate dev
+npm run start:dev
+```
+
+Then point `API_URL` in the frontend's `.env.local` at the local API. See
+[clips-backend/README.md](clips-backend/README.md) for environment
+variables, Swagger docs and troubleshooting.
+
+---
+
+## Documentation
+
+Project docs live in [`docs/`](docs/):
+
+| Document | What it covers |
+|----------|----------------|
+| [ARCHITECTURE.md](docs/ARCHITECTURE.md) | How the frontend and backend fit together, folder layout, new-feature template |
+| [adr/](docs/adr/README.md) | Architecture Decision Records — why key design choices were made, and how to propose a new one |
+| [API.md](docs/API.md) | Cursor-based pagination contract shared by list endpoints |
+| [api-versioning.md](docs/api-versioning.md) | API versioning and deprecation policy |
+| [openapi.yaml](docs/openapi.yaml) | Machine-readable OpenAPI spec for the endpoints the frontend uses |
+| [SESSION_SECURITY.md](docs/SESSION_SECURITY.md) | Session cookies, CSRF protection, password-reset limits, step-up challenges and JWT key rotation |
+| [IMPORT_STANDARDS.md](docs/IMPORT_STANDARDS.md) | Import layering rules that keep the module graph free of cycles |
+
+---
+
 ## Architecture
 
 ### Proxy Route
@@ -81,6 +122,13 @@ Select file → click "Generate Clips"
   → progress bar updates live
   → status: "done" → /projects?videoId=<id>
   → clips appear in grid with preview + download
+```
+
+### API Documentation
+The route handlers in `app/api` are described by the OpenAPI spec in [`docs/openapi.yaml`](docs/openapi.yaml). The spec is linted in CI with Redocly using the config in [`docs/redocly.yaml`](docs/redocly.yaml):
+
+```bash
+npx @redocly/cli lint docs/openapi.yaml --config docs/redocly.yaml
 ```
 
 ---
@@ -120,7 +168,7 @@ Select file → click "Generate Clips"
 - ✅ Proxy handles ECONNRESET gracefully (returns 503 with friendly message)
 
 ---
-
+ 
 ## What the Backend Still Needs
 
 These items are blocked on backend changes:

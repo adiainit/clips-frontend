@@ -1,0 +1,97 @@
+
+//
+//   { "error": "Bad Request", "message": "Missing url parameter.", "code": "MISSING_URL" }
+//
+//   - error:   short, stable label for the HTTP status (e.g. "Not Found")
+//   - message: human-readable explanation, safe to show to the user
+//   - code:    optional machine-readable reason (SCREAMING_SNAKE_CASE)
+//
+// Routes must build error responses with `apiError` (never hand-rolled
+// `NextResponse.json({ error })` / plain strings). tests/api/error-envelope
+// enforces this.
+//
+import "server-only";
+
+// Issue #1391 — every response built here carries the `x-request-id` header
+// when a request ID is supplied, and 5xx errors are reported to Sentry tagged
+// with that ID.
+
+import { reportError } from "@/lib/errorReporting";
+import { REQUEST_ID_HEADER } from "@/lib/requestHeaders";
+
+export interface ApiErrorBody {
+  error: string;
+  message: string;
+  code?: string;
+}
+
+const STATUS_LABELS: Record<number, string> = {
+  400: "Bad Request",
+  401: "Unauthorized",
+  403: "Forbidden",
+  404: "Not Found",
+  405: "Method Not Allowed",
+  409: "Conflict",
+  413: "Payload Too Large",
+  415: "Unsupported Media Type",
+  422: "Unprocessable Entity",
+  429: "Too Many Requests",
+  500: "Internal Server Error",
+  502: "Bad Gateway",
+  503: "Service Unavailable",
+  504: "Gateway Timeout",
+};
+
+export function statusLabel(status: number): string {
+  return STATUS_LABELS[status] ?? (status >= 500 ? "Internal Server Error" : "Error");
+}
+
+interface ApiResponseOptions {
+  /** Request ID echoed in the `x-request-id` response header. */
+  requestId?: string;
+  headers?: HeadersInit;
+}
+
+function buildHeaders(options: ApiResponseOptions): Headers {
+  const headers = new Headers(options.headers);
+  headers.set("content-type", "application/json");
+  if (options.requestId) headers.set(REQUEST_ID_HEADER, options.requestId);
+  return headers;
+}
+
+/** JSON success response. */
+export function apiJson<T>(
+  data: T,
+  options: ApiResponseOptions & { status?: number } = {},
+): Response {
+  return new Response(JSON.stringify(data), {
+    status: options.status ?? 200,
+    headers: buildHeaders(options),
+  });
+}
+
+/**
+ * Standard error response: `{ error, message, code? }`.
+ * 5xx responses are reported to Sentry (tagged with the request ID).
+ */
+export function apiError(
+  status: number,
+  message: string,
+  options: ApiResponseOptions & { code?: string; cause?: unknown } = {},
+): Response {
+  const body: ApiErrorBody = { error: statusLabel(status), message };
+  if (options.code) body.code = options.code;
+
+  if (status >= 500) {
+    reportError(options.cause ?? new Error(message), {
+      requestId: options.requestId,
+      tags: { status: String(status), ...(options.code ? { code: options.code } : {}) },
+    });
+  }
+
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: buildHeaders(options),
+  });
+}
+

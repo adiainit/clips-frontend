@@ -1,20 +1,18 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import Image from "next/image";
-import {
-  X,
-  Download,
-  Copy,
-  Check,
-  ExternalLink,
-  QrCode,
-  Sparkles,
-  TrendingUp,
-  Smartphone,
-  Info,
-  FileVideo,
-} from "lucide-react";
+import X from "lucide-react/dist/esm/icons/x";
+import Download from "lucide-react/dist/esm/icons/download";
+import Copy from "lucide-react/dist/esm/icons/copy";
+import Check from "lucide-react/dist/esm/icons/check";
+import ExternalLink from "lucide-react/dist/esm/icons/external-link";
+import QrCode from "lucide-react/dist/esm/icons/qr-code";
+import Sparkles from "lucide-react/dist/esm/icons/sparkles";
+import TrendingUp from "lucide-react/dist/esm/icons/trending-up";
+import Smartphone from "lucide-react/dist/esm/icons/smartphone";
+import Info from "lucide-react/dist/esm/icons/info";
+import FileVideo from "lucide-react/dist/esm/icons/file-video";
 import { triggerDownload } from "@/lib/download";
 import { useToast } from "@/components/shared/ToastProvider";
 import { useCopyToClipboard } from "@/lib/hooks/useCopyToClipboard";
@@ -67,6 +65,17 @@ function resolvePlatformUrl(platform: "tiktok" | "shorts" | "reels" | "x", rawUr
 }
 
 export default function ReadyToPostModal({ clip, onClose }: ReadyToPostModalProps) {
+  // Captures whatever had focus right before this modal mounted (the button
+  // that opened it) and restores focus there on unmount, so keyboard users
+  // don't lose their place on the page when the modal closes.
+  const triggerRef = useRef<HTMLElement | null>(null);
+  useEffect(() => {
+    triggerRef.current = typeof document !== "undefined" ? (document.activeElement as HTMLElement | null) : null;
+    return () => {
+      triggerRef.current?.focus?.();
+    };
+  }, []);
+
   const [kit, setKit] = useState<ReadyToPostKit | null>(clip.readyToPostKit || null);
   const [_loadingKit, setLoadingKit] = useState(!clip.readyToPostKit);
 
@@ -268,10 +277,12 @@ export default function ReadyToPostModal({ clip, onClose }: ReadyToPostModalProp
           {showQr && (
             <div className="bg-[#042413] border border-[#B6FF4A]/30 rounded-2xl p-5 flex flex-col sm:flex-row items-center gap-5 animate-in slide-in-from-top-2 duration-300">
               <div className="w-32 h-32 rounded-xl bg-[#06351C] border border-[#0e4d2a] p-2 shrink-0 flex items-center justify-center">
-                {/* eslint-disable-next-line @next/next/no-img-element */}
-                <img
+                <Image
                   src={qrCodeImageUrl}
                   alt="QR Code to Download on Phone"
+                  width={128}
+                  height={128}
+                  unoptimized
                   className="w-full h-full object-contain rounded-lg"
                 />
               </div>

@@ -2,6 +2,7 @@
 
 import apiClient from "./apiClient";
 import { uploadToCloudinary, type CloudinaryUploadResult } from "./uploadToCloudinary";
+import { uploadWithProgress } from "./uploadCore";
 
 // Files <95MB upload to Cloudinary; >=95MB stream directly to Cloudflare R2
 export const HYBRID_UPLOAD_THRESHOLD_BYTES = 95 * 1024 * 1024;
@@ -20,33 +21,15 @@ function sendPutWithProgress(
   targetUrl: string,
   file: File,
   contentType: string,
-  onProgress: (pct: number) => void
-): Promise<void> {
-  return new Promise<void>((resolve, reject) => {
-    const xhr = new XMLHttpRequest();
-    xhr.open("PUT", targetUrl, true);
-
-    if (contentType) {
-      xhr.setRequestHeader("Content-Type", contentType);
-    }
-
-    xhr.upload.onprogress = (e) => {
-      onProgress(e.lengthComputable ? Math.round((e.loaded / e.total) * 100) : -1);
-    };
-
-    xhr.onload = () => {
-      if (xhr.status >= 200 && xhr.status < 300) {
-        resolve();
-      } else {
-        reject(new Error("Upload could not be completed. Please try again."));
-      }
-    };
-
-    xhr.onerror = () => {
-      reject(new Error("NETWORK_OR_CORS_ERROR"));
-    };
-
-    xhr.send(file);
+  onProgress: (pct: number) => void,
+) {
+  return uploadWithProgress({
+    url: targetUrl,
+    method: "PUT",
+    body: file,
+    headers: contentType ? { "Content-Type": contentType } : undefined,
+    onProgress,
+    networkErrorMessage: "NETWORK_OR_CORS_ERROR",
   });
 }
 

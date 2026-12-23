@@ -1,14 +1,18 @@
-import { describe, it, expect } from "vitest";
+import { beforeAll, describe, it, expect } from "vitest";
 import {
+  loadLocale,
   t,
   pluralCategory,
   translations,
   interpolate,
   SUPPORTED_LOCALES,
-} from "../../lib/i18n";
+} from "@/lib/i18n";
 
 const COUNTS = [0, 1, 2, 3, 5, 10, 11, 15, 20, 100, 101, 1000];
 
+beforeAll(async () => {
+  await Promise.all(SUPPORTED_LOCALES.map(loadLocale));
+});
 
 describe("pluralization — Intl.PluralRules selection", () => {
   for (const locale of SUPPORTED_LOCALES) {
